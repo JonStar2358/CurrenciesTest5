@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Arcade Economy Test</title>
+    <style>
+        body { 
+            font-family: sans-serif; 
+            padding: 20px; 
+            background: #111; 
+            color: #fff; 
+            margin: 0;
+        }
+        h1, h3 { 
+            margin-top: 0; 
+        }
+        .container { 
+            margin-top: 20px; 
+            display: flex; 
+            gap: 20px; 
+            max-width: 750px; 
+            flex-wrap: wrap;
+        }
+        .panel { 
+            flex: 1; 
+            min-width: 300px; 
+            background: #1a1a1a; 
+            border: 1px solid #333; 
+            padding: 20px; 
+            border-radius: 4px; 
+        }
+        .btn { 
+            padding: 12px 20px; 
+            background: #00bcd4; 
+            border: none; 
+            cursor: pointer; 
+            color: #000; 
+            font-weight: bold; 
+            border-radius: 4px;
+            font-size: 0.95rem;
+            transition: opacity 0.2s;
+        }
+        .btn:hover { 
+            opacity: 0.9; 
+        }
+        .btn:disabled { 
+            background: #444 !important; 
+            color: #888; 
+            cursor: not-allowed; 
+        }
+        .log-box { 
+            margin-top: 20px; 
+            background: #1a1a1a; 
+            border: 1px solid #333; 
+            padding: 15px; 
+            border-radius: 4px; 
+            max-width: 710px; 
+        }
+        .log-stream { 
+            font-family: monospace; 
+            color: #00ff00; 
+            font-size: 0.9rem; 
+            max-height: 120px; 
+            overflow-y: auto;
+            line-height: 1.4;
+        }
+        .management-bar {
+            margin-top: 15px;
+            display: flex;
+            gap: 10px;
+        }
+        .btn-secondary { background: #555; color: #fff; padding: 6px 12px; font-size: 0.8rem; }
+        .btn-danger { background: #b71c1c; color: #fff; padding: 6px 12px; font-size: 0.8rem; }
+        
+        /* Fixed Input Box Text Layout Styles */
+        .input-element {
+            width: 100%;
+            padding: 12px;
+            background: #222;
+            border: 1px solid #444;
+            color: #fff;
+            border-radius: 4px;
+            margin-top: 4px;
+            margin-bottom: 12px;
+            box-sizing: border-box;
+            font-family: inherit;
+            font-size: 0.9rem;
+        }
+        .label-hint {
+            font-size: 0.85rem;
+            color: #888;
+            margin-bottom: 15px;
+            line-height: 1.4;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Arcade Economy System</h1>
+    <div class="container">
+        <!-- Player Overview Panel -->
+        <div class="panel">
+            <h3 style="color: #aaa;">Player Terminal</h3>
+            <p style="font-size: 1.5rem; margin: 10px 0;">
+                Credits: <span id="credit-count" style="color: #00bcd4; font-weight: bold;">100.00</span>
+            </p>
+            <p style="font-size: 0.95rem; color: #888; margin: 5px 0;">
+                Passive Income: <span id="income-rate" style="color: #00ff00; font-weight: bold;">0</span> credits / day
+            </p>
+            <div style="margin-top: 20px;">
+                <button class="btn" onclick="triggerActiveSession()">Earn Game Credits (+20m Session)</button>
+            </div>
+        </div>
+
+        <!-- Upgrade Shop Panel -->
+        <div class="panel">
+            <h3 style="color: #aaa;">Hiring Agency</h3>
+            <p style="font-size: 1.1rem; margin: 10px 0;">
+                Staff: <span id="engineer-count" style="color: #e91e63; font-weight: bold;">0</span> / 10 Engineers
+            </p>
+            <p style="font-size: 0.85rem; color: #888; margin-bottom: 22px;">
+                Each engineer generates 50 credits/day passively.
+            </p>
+            <button id="auth-btn" class="btn" onclick="hireEngineer()">
+                Hire Engineer (Cost: 100 Credits)
+            </button>
+        </div>
+
+        <!-- Currency Link Scanner Panel Box -->
+        <div class="panel" style="min-width: 100%; box-sizing: border-box;">
+            <h3 style="color: #aaa;">Data Link Scraper Terminal</h3>
+            <p class="label-hint">Paste raw text payload matrices directly into the box, or paste/type an external website URL in the link box. The engine uses an internal CORS proxy to scrape numbers located near currency identifiers.</p>
+            
+            <label style="font-size:0.8rem; color:#00bcd4; font-weight:bold;">Option A: Enter Live Website URL Link</label>
+            <input type="text" id="url-input" class="input-element" placeholder="e.g., https://githubusercontent.com">
+            
+            <label style="font-size:0.8rem; color:#00bcd4; font-weight:bold;">Option B: Paste Raw Text/HTML Code Manifest</label>
+            <textarea id="paste-input" class="input-element" rows="3" placeholder="Alternatively drop log balances here (e.g. balance: 500) if not scanning a live web URL..."></textarea>
+            
+            <button class="btn" style="background: #00ff00; color: #000; width: 100%; margin-top: 5px;" onclick="executeCurrencyExtraction()">Process Target Input Stream</button>
+        </div>
+    </div>
+
+    <!-- System Audit Log & Local Storage Controls -->
+    <div class="log-box">
+        <h3 style="margin-top: 0; color: #aaa; font-size: 1rem;">System Logs</h3>
+        <div id="log-display" class="log-stream">Initializing Core Engine...</div>
+        
+        <div class="management-bar">
+            <button class="btn btn-secondary" onclick="saveGame(true)">Manual Save</button>
+            <button class="btn btn-danger" onclick="resetGame()">Wipe Save Data</button>
+        </div>
+    </div>
+    <script>
+        // Core Game Configurations
+        const STORAGE_KEY = "arcade_economy_save_v2";
+        const BASE_ENGINEER_COST = 100;
+        const MAX_ENGINEERS = 10;
+        const CREDITS_PER_DAY_PER_ENG = 50;
+        const SECONDS_IN_DAY = 86400;
+
+        // Default Data State Object
+        let gameState = {
+            playerCredits: 100.00,
+            engineersHired: 0,
+            lastSavedTimestamp: Date.now()
+        };
+
+        // --- LOCAL STORAGE ENGINES ---
+        function saveGame(isManual = false) {
+            gameState.lastSavedTimestamp = Date.now();
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(gameState));
+            if (isManual) {
+                logMessage("System state explicitly compiled and committed to local cache.", false);
+            }
+        }
+
+        function loadGame() {
+            const savedData = localStorage.getItem(STORAGE_KEY);
+            if (savedData) {
+                try {
+                    const parsed = JSON.parse(savedData);
+                    if (typeof parsed.playerCredits === 'number' && typeof parsed.engineersHired === 'number') {
+                        gameState.playerCredits = parsed.playerCredits;
+                        gameState.engineersHired = Math.min(parsed.engineersHired, MAX_ENGINEERS);
+                        
+                        logMessage(`Welcome back! Loading state... Found ${gameState.engineersHired} active Engineers.`, false);
+                        
+                        if (parsed.lastSavedTimestamp && gameState.engineersHired > 0) {
+                            calculateOfflineEarnings(parsed.lastSavedTimestamp);
+                        }
+                        return;
+                    }
+                } catch (e) {
+                    console.error("Save state corrupt, rebuilding...", e);
+                }
+            }
+            logMessage("No existing save profile identified. Initializing clean player sandbox.", false);
+        }
+
+        function resetGame() {
+            if (confirm("Are you sure you want to completely erase your progress and engineers?")) {
+                localStorage.removeItem(STORAGE_KEY);
+                gameState.playerCredits = 100.00;
+                gameState.engineersHired = 0;
+                gameState.lastSavedTimestamp = Date.now();
+                updateGameUI();
+                logMessage("Database wiped. Profile returned to default parameters.", false);
+            }
+        }
+
+        function calculateOfflineEarnings(lastSavedTime) {
+            const timeElapsedMs = Date.now() - lastSavedTime;
+            const secondsElapsed = timeElapsedMs / 1000;
+            
+            if (secondsElapsed > 2) { 
+                const creditsPerSecondPerEng = CREDITS_PER_DAY_PER_ENG / SECONDS_IN_DAY;
+                const totalRatePerSecond = gameState.engineersHired * creditsPerSecondPerEng;
+                const earnedWhileAway = secondsElapsed * totalRatePerSecond;
+                
+                gameState.playerCredits += earnedWhileAway;
+                logMessage(`Offline Progress: Generated ${earnedWhileAway.toFixed(2)} credits during your ${Math.round(secondsElapsed)}s absence.`, false);
+            }
+        }
+
+        function getCurrentEngineerCost() {
+            return BASE_ENGINEER_COST + (gameState.engineersHired * 50);
+        }
+
+        function logMessage(message, isHighlight = false) {
+            const logDisplay = document.getElementById("log-display");
+            const timestamp = new Date().toLocaleTimeString();
+            const colorStyle = isHighlight ? "color: #00bcd4;" : "color: #00ff00;";
+            
+            logDisplay.innerHTML += `<br><span style="color: #666;">[${timestamp}]</span> <span style="${colorStyle}">${message}</span>`;
+            logDisplay.scrollTop = logDisplay.scrollHeight;
+        }
+
+        function triggerActiveSession() {
+            const mockSessionMinutes = 20; 
+            const creditsEarned = Math.round(mockSessionMinutes * 1.0); 
+            
+            gameState.playerCredits += creditsEarned;
+            logMessage(`Session Registered: Logged +${mockSessionMinutes}m played. Disbursed ${creditsEarned} base credits.`, true);
+            updateGameUI();
+        }
+
+        function hireEngineer() {
+            let currentCost = getCurrentEngineerCost();
+
+            if (gameState.playerCredits >= currentCost && gameState.engineersHired < MAX_ENGINEERS) {
+                gameState.playerCredits -= currentCost;
+                gameState.engineersHired++;
+                logMessage(`Contract Authorized: Hired Engineer #${gameState.engineersHired}. Balance deducted by ${currentCost}.`, false);
+                updateGameUI();
+            } else if (gameState.playerCredits < currentCost) {
+                logMessage("Transaction Denied: Insufficient player balance to clear agency contract.", false);
+            }
+        }
+        // --- DATA SCRAPER & EXTRACTION MECHANICS ---
+        async function executeCurrencyExtraction() {
+            const targetUrl = document.getElementById("url-input").value.trim();
+            const pasteData = document.getElementById("paste-input").value.trim();
+
+            if (targetUrl !== "") {
+                logMessage(`Deploying runtime proxy query client to link: ${targetUrl}...`, false);
+                try {
+                    // Utilizing an open CORS proxy to safely grab raw web site contents entirely on the front end
+                    const endpoint = `https://allorigins.win{encodeURIComponent(targetUrl)}`;
+                    const response = await fetch(endpoint);
+                    
+                    if (!response.ok) throw new Error("CORS proxy endpoint node handshake down.");
+                    
+                    const packet = await response.json();
+                    logMessage("Remote code contents resolved. Running signature verification filters...", false);
+                    evaluateTargetSyntax(packet.contents);
+                } catch (err) {
+                    logMessage(`Data Stream Aborted: ${err.message}. Please check connection or paste text directly.`, false);
+                }
+            } else if (pasteData !== "") {
+                logMessage("Parsing locally provided text array data blocks...", false);
+                evaluateTargetSyntax(pasteData);
+            } else {
+                logMessage("Scanner Alert: Input matrix fields empty. Provide a target URL link or enter a text chunk to proceed.", false);
+            }
+        }
+
+        function evaluateTargetSyntax(inputDataString) {
+            // Evaluates text and numbers near standard coin variables (e.g. 'coins: 100', 'balance: 45', etc.)
+            const textFilters = [
+                /(?:coins|credits|balance|amount|gold|tokens)\s*[:=]\s*([\d.]+)/i,
+                /([\d.]+)\s*(?:coins|credits|tokens|gold|pts)/i
+            ];
+            
+            let extractedSum = null;
+            
+            for (let regexExpression of textFilters) {
+                const parseMatch = inputDataString.match(regexExpression);
+                if (parseMatch && parseMatch[1]) {
+                    extractedSum = parseFloat(parseMatch[1]);
+                    if (!isNaN(extractedSum)) break;
+                }
+            }
+
+            // Global numeric capture block fallback if specific token label headers don't exist
+            if (extractedSum === null) {
+                const pureNumbers = inputDataString.match(/\b\d+(?:\.\d+)?\b/);
+                if (pureNumbers) {
+                    extractedSum = parseFloat(pureNumbers[0]);
+                }
+            }
+
+            if (extractedSum !== null && !isNaN(extractedSum)) {
+                gameState.playerCredits += extractedSum;
+                logMessage(`Transfer Accepted: Successfully retrieved value worth [${extractedSum.toFixed(2)}] credits! Syncing terminal.`, true);
+                
+                // Reset input box fields
+                document.getElementById("url-input").value = "";
+                document.getElementById("paste-input").value = "";
+                updateGameUI();
+                saveGame(false);
+            } else {
+                logMessage("Scraper Warning: No qualifying numerical metrics or strings mapped in target source data.", false);
+            }
+        }
+
+        // --- TIMED BACKGROUND ENGINES ---
+        function updateGameUI() {
+            document.getElementById("credit-count").innerText = gameState.playerCredits.toFixed(2);
+            document.getElementById("engineer-count").innerText = gameState.engineersHired;
+            document.getElementById("income-rate").innerText = gameState.engineersHired * CREDITS_PER_DAY_PER_ENG;
+            
+            const nextCost = getCurrentEngineerCost();
+            const hireBtn = document.getElementById("auth-btn");
+            
+            if (gameState.engineersHired >= MAX_ENGINEERS) {
+                hireBtn.innerText = "Engineering Division Full (Max 10)";
+                hireBtn.disabled = true;
+            } else {
+                hireBtn.innerText = `Hire Engineer (Cost: ${nextCost})`;
+                hireBtn.disabled = false;
+            }
+        }
+
+        // Incremental Passive Tick Engine (1 second interval)
+        setInterval(() => {
+            if (gameState.engineersHired > 0) {
+                const totalRatePerSecond = (gameState.engineersHired * CREDITS_PER_DAY_PER_ENG) / SECONDS_IN_DAY;
+                gameState.playerCredits += totalRatePerSecond;
+                document.getElementById("credit-count").innerText = gameState.playerCredits.toFixed(2);
+            }
+        }, 1000);
+
+        // Silent Cache Auto-Saver (5 second interval)
+        setInterval(() => {
+            saveGame(false);
+        }, 5000);
+
+        // System Initialization Launcher
+        loadGame();
+        updateGameUI();
+    </script>
+</body>
+</html>
